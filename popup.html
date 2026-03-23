@@ -4,49 +4,68 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Edge Rewards Automation</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div class="container">
-    <h1>🎯 Rewards Automation</h1>
-    <p class="subtitle">Educational Project</p>
+  <div class="card">
+    <header>
+      <div class="logo">🎯</div>
+      <div class="header-content">
+        <h1>Rewards Pro</h1>
+        <p id="status" class="status-indicator">Idle</p>
+      </div>
+    </header>
     
-    <div class="status-section">
-      <div class="status-item">
-        <span class="label">Status:</span>
-        <span id="status" class="value">Idle</span>
+    <main>
+      <div class="stats">
+        <div class="stat-box">
+          <span class="stat-lbl">Searches</span>
+          <span id="searchCount" class="stat-val">0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-lbl">Progress</span>
+          <span id="progress" class="stat-val">0%</span>
+        </div>
       </div>
-      <div class="status-item">
-        <span class="label">Searches:</span>
-        <span id="searchCount" class="value">0</span>
+
+      <div class="fields">
+        <div class="field">
+          <label>Target Searches</label>
+          <input type="number" id="maxSearches" value="30" min="1" max="60">
+        </div>
+        <div class="field">
+          <label>Delay (s)</label>
+          <input type="number" id="delayBetween" value="8" min="5" max="30">
+        </div>
       </div>
-      <div class="status-item">
-        <span class="label">Progress:</span>
-        <span id="progress" class="value">0%</span>
+
+      <div class="options">
+        <label class="switch-lbl">
+          <input type="checkbox" id="mobileMode">
+          <span class="slider"></span>
+          <p>Mobile Simulation</p>
+        </label>
       </div>
-    </div>
 
-    <div class="settings-section">
-      <label for="maxSearches">Number of Searches:</label>
-      <input type="number" id="maxSearches" min="1" max="50" value="30">
-      
-      <label for="delayBetween">Delay Between Searches (seconds):</label>
-      <input type="number" id="delayBetween" min="5" max="30" value="8">
-    </div>
+      <div class="actions">
+        <button id="startBtn" class="primary-btn">Start Automation</button>
+        <button id="stopBtn" class="secondary-btn" disabled>Stop</button>
+      </div>
 
-    <div class="button-group">
-      <button id="startBtn" class="btn btn-start">▶ Start</button>
-      <button id="stopBtn" class="btn btn-stop" disabled>⏹ Stop</button>
-    </div>
+      <div class="logger">
+        <div id="log" class="console">
+          <div class="log-entry">System ready for rewards...</div>
+        </div>
+      </div>
+    </main>
 
-    <div class="reset-section">
-      <button id="resetBtn" class="btn btn-reset">🔄 Force Reset</button>
-    </div>
-
-    <div class="log-section">
-      <h3>Activity Log</h3>
-      <div id="log" class="log-container"></div>
-    </div>
+    <footer>
+      <button id="resetBtn" class="ghost-btn">Reset All</button>
+      <span class="version">v1.1.0</span>
+    </footer>
   </div>
 
   <script src="search-terms.js"></script>

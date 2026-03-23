@@ -1,3 +1,15 @@
+// Prevent the page from stealing focus (vital for background operation)
+const originalFocus = HTMLElement.prototype.focus;
+HTMLElement.prototype.focus = function(options) {
+  // If the extension is typing or if it's the search box, ignore focus calls
+  // This prevents Bing from forcing the tab to the front
+  if (this.name === 'q' || this.id === 'sb_form_q') {
+    // Console log for debugging if needed: console.log('Prevented focus stealing by search box');
+    return;
+  }
+  return originalFocus.apply(this, arguments);
+};
+
 // Human-like typing simulation
 let isTyping = false;
 
@@ -34,7 +46,7 @@ function typeSearchTerm(searchTerm) {
   
   // Clear existing value
   searchBox.value = '';
-  searchBox.focus();
+  // Removed focus() to stay in the background
   
   // Type each character
   let currentIndex = 0;

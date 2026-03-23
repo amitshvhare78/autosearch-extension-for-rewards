@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
-  "name": "Edge Rewards Automation",
+  "name": "Rewards Pro",
   "version": "1.0.0",
   "description": "Automated search tool for Microsoft Rewards (Educational Project)",
   "permissions": [
     "tabs",
     "storage",
-    "activeTab"
+    "activeTab",
+    "alarms"
   ],
   "host_permissions": [
     "https://www.bing.com/*"

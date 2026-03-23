@@ -1,4 +1,4 @@
-// Search terms database
+// Comprehensive search terms database
 const SEARCH_TERMS = [
   "latest smartphone features", "artificial intelligence trends", "cloud computing benefits",
   "cybersecurity tips", "machine learning basics", "quantum computing explained",
@@ -12,22 +12,53 @@ const SEARCH_TERMS = [
   "movie recommendations", "music streaming services", "gaming console comparison",
   "fitness tracker comparison", "sports nutrition guide", "Olympic events history",
   "photography tips for beginners", "gardening techniques", "painting tutorials",
-  "world history timeline", "famous inventors", "geographic wonders"
+  "world history timeline", "famous inventors", "geographic wonders",
+  "DNA sequencing technology", "particle physics discoveries", "ocean conservation efforts",
+  "wildlife preservation", "astronomical phenomena", "geological formations",
+  "meteorology basics", "sleep hygiene tips", "stress management techniques",
+  "yoga poses for flexibility", "nutrition guide", "mental health awareness",
+  "cardio exercises", "strength training tips", "cultural experiences",
+  "adventure tourism", "eco-friendly travel", "solo travel safety",
+  "luxury resorts", "backpacking essentials", "world heritage sites",
+  "meal prep ideas", "cooking gadgets review", "vegetarian recipes",
+  "dessert recipes", "grilling techniques", "food photography",
+  "kitchen organization tips", "language learning apps", "STEM education",
+  "critical thinking skills", "time management for students", "research methods",
+  "academic writing tips", "distance learning benefits", "leadership qualities",
+  "business analytics", "startup funding options", "remote work productivity",
+  "customer service excellence", "brand building strategies", "financial planning basics",
+  "book reviews", "podcast recommendations", "streaming platforms",
+  "concert venues", "art exhibitions", "theater performances",
+  "documentary films", "football tactics", "basketball training",
+  "tennis techniques", "swimming benefits", "cycling routes",
+  "marathon training", "extreme sports", "woodworking projects",
+  "knitting patterns", "model building", "stamp collecting",
+  "bird watching guide", "astronomy hobby", "DIY home projects",
+  "cultural traditions", "architectural styles", "philosophical concepts",
+  "economic theories", "political systems", "social movements",
+  "environmental issues"
 ];
 
 let isRunning = false;
-let shouldStop = false; // Flag to check if stop was requested
+let shouldStop = false;
 let currentSearchTab = null;
-let searchTimeoutId = null; // Store timeout ID for cancellation
+let searchTimeoutId = null;
 let searchConfig = {
   maxSearches: 30,
   delayBetween: 8,
-  currentCount: 0
+  currentCount: 0,
+  mobileMode: false
 };
 
 // Get random search term
 function getRandomSearchTerm() {
   return SEARCH_TERMS[Math.floor(Math.random() * SEARCH_TERMS.length)];
+}
+
+// Get randomized delay (±2 seconds)
+function getRandomDelay(baseDelay) {
+  const variation = (Math.random() * 4) - 2; // -2 to +2
+  return Math.max(5, baseDelay + variation); // Ensure at least 5s
 }
 
 // Send update to popup
@@ -40,17 +71,44 @@ function updatePopup(data, log = null, logType = 'info') {
   }).catch(() => {}); // Ignore errors if popup is closed
 }
 
+//// Handle alarm for background execution
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === 'nextSearch') {
+    // Reload state if worker was restarted
+    chrome.storage.local.get(['isRunning', 'searchCount', 'maxSearches', 'delayBetween', 'mobileMode'], (result) => {
+      if (result.isRunning && result.searchCount < result.maxSearches) {
+        isRunning = true;
+        searchConfig.currentCount = result.searchCount || 0;
+        searchConfig.maxSearches = result.maxSearches || 30;
+        searchConfig.delayBetween = result.delayBetween || 8;
+        searchConfig.mobileMode = result.mobileMode || false;
+        performSearch();
+      }
+    });
+  }
+});
+
 // Perform a single search
 async function performSearch() {
-  // Check if stop was requested
   if (shouldStop || !isRunning) {
-    console.log('Stop detected, halting search');
     completeStop();
     return;
   }
 
   try {
     const searchTerm = getRandomSearchTerm();
+    const searchParams = new URLSearchParams({
+      q: searchTerm,
+      form: searchConfig.mobileMode ? 'MBSR' : 'QBLH',
+      sp: '-1'
+    });
+    
+    // Add mobile flag if requested
+    if (searchConfig.mobileMode) {
+      searchParams.set('mob', '1');
+    }
+
+    const searchUrl = `https://www.bing.com/search?${searchParams.toString()}`;
     
     updatePopup(
       { status: 'Searching...', searchCount: searchConfig.currentCount },
@@ -59,29 +117,20 @@ async function performSearch() {
     );
 
     if (currentSearchTab) {
-      // Check if tab still exists before updating
       try {
         await chrome.tabs.get(currentSearchTab.id);
         await chrome.tabs.update(currentSearchTab.id, {
-          url: `https://www.bing.com/search?q=${encodeURIComponent(searchTerm)}&form=QBLH&sp=-1`,
-          active: true
+          url: searchUrl,
+          active: false // Do not steal focus from the user's current work
         });
       } catch (error) {
-        // Tab was closed, create new one
-        currentSearchTab = await chrome.tabs.create({
-          url: `https://www.bing.com/search?q=${encodeURIComponent(searchTerm)}&form=QBLH&sp=-1`,
-          active: true
-        });
+        currentSearchTab = await chrome.tabs.create({ url: searchUrl, active: false });
       }
     } else {
-      // Create new tab
-      currentSearchTab = await chrome.tabs.create({
-        url: `https://www.bing.com/search?q=${encodeURIComponent(searchTerm)}&form=QBLH&sp=-1`,
-        active: true
-      });
+      currentSearchTab = await chrome.tabs.create({ url: searchUrl, active: false });
     }
 
-    // Send message to content script to start typing simulation
+    // Typing simulation after load
     setTimeout(() => {
       if (!shouldStop && isRunning) {
         chrome.tabs.sendMessage(currentSearchTab.id, {
@@ -89,45 +138,33 @@ async function performSearch() {
           searchTerm: searchTerm
         }).catch(() => {});
       }
-    }, 1000);
+    }, 1500);
 
     searchConfig.currentCount++;
     await chrome.storage.local.set({ searchCount: searchConfig.currentCount });
 
-    // Check again before scheduling next search
     if (shouldStop || !isRunning) {
-      console.log('Stop detected after search completion');
       completeStop();
       return;
     }
 
-    // Wait for delay before next search
     if (searchConfig.currentCount < searchConfig.maxSearches) {
+      const waitTime = getRandomDelay(searchConfig.delayBetween);
       updatePopup(
         { searchCount: searchConfig.currentCount },
-        `Waiting ${searchConfig.delayBetween} seconds...`,
+        `Waiting ${Math.round(waitTime)} seconds... (Background Safe)`,
         'info'
       );
       
-      // Use a cancellable timeout
-      searchTimeoutId = setTimeout(async () => {
-        if (!shouldStop && isRunning) {
-          await performSearch();
-        } else {
-          completeStop();
-        }
-      }, searchConfig.delayBetween * 1000);
+      // Schedule next search using Alarm for background reliability
+      // Note: chrome.alarms is the most reliable way when minimized
+      chrome.alarms.create('nextSearch', { when: Date.now() + (waitTime * 1000) });
     } else {
-      // All searches completed
       completeAutomation();
     }
   } catch (error) {
     console.error('Search error:', error);
-    updatePopup(
-      { status: 'Error' },
-      `Error: ${error.message}`,
-      'error'
-    );
+    updatePopup({ status: 'Error' }, `Error: ${error.message}`, 'error');
     stopAutomation();
   }
 }
@@ -259,8 +296,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 // Start automation function
 function startAutomation(message) {
   console.log('Starting automation');
-  
-  // Reset all flags
   resetState();
   
   isRunning = true;
@@ -268,32 +303,38 @@ function startAutomation(message) {
   searchConfig.maxSearches = message.maxSearches;
   searchConfig.delayBetween = message.delayBetween;
   searchConfig.currentCount = 0;
+  searchConfig.mobileMode = message.mobileMode || false;
   
   chrome.storage.local.set({ 
     isRunning: true,
-    searchCount: 0
+    searchCount: 0,
+    maxSearches: searchConfig.maxSearches,
+    delayBetween: searchConfig.delayBetween,
+    mobileMode: searchConfig.mobileMode
   });
   
   updatePopup(
     { status: 'Running', searchCount: 0 },
-    'Automation started',
+    'Automation started - Browser can be minimized',
     'success'
   );
   
   performSearch();
 }
 
-// Clean up on browser close or extension disable
-chrome.runtime.onSuspend.addListener(() => {
-  console.log('Extension suspending, cleaning up');
-  if (searchTimeoutId) {
-    clearTimeout(searchTimeoutId);
-  }
-  if (currentSearchTab) {
-    chrome.tabs.remove(currentSearchTab.id).catch(() => {});
-  }
-  chrome.storage.local.set({ isRunning: false, searchCount: 0 });
-});
+// Restore state on worker wakeup
+function restoreState() {
+  chrome.storage.local.get(['isRunning', 'searchCount', 'maxSearches', 'delayBetween', 'mobileMode'], (result) => {
+    if (result.isRunning) {
+      isRunning = true;
+      searchConfig.currentCount = result.searchCount || 0;
+      searchConfig.maxSearches = result.maxSearches || 30;
+      searchConfig.delayBetween = result.delayBetween || 8;
+      searchConfig.mobileMode = result.mobileMode || false;
+      console.log('Restored state after background wake');
+    }
+  });
+}
 
 // Listen for tab closure
 chrome.tabs.onRemoved.addListener((tabId) => {
@@ -309,3 +350,6 @@ chrome.runtime.onInstalled.addListener(() => {
   resetState();
   chrome.storage.local.set({ isRunning: false, searchCount: 0 });
 });
+
+// Call restore on script start
+restoreState();

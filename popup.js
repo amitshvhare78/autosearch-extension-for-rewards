@@ -8,6 +8,7 @@ const progressEl = document.getElementById('progress');
 const logEl = document.getElementById('log');
 const maxSearchesInput = document.getElementById('maxSearches');
 const delayBetweenInput = document.getElementById('delayBetween');
+const mobileModeInput = document.getElementById('mobileMode');
 
 let isRunning = false;
 let statusCheckInterval = null;
@@ -28,7 +29,15 @@ function addLog(message, type = 'info') {
 
 // Update UI
 function updateUI(data) {
-  if (data.status) statusEl.textContent = data.status;
+  if (data.status) {
+    statusEl.textContent = data.status;
+    if (data.status === 'Running' || data.status === 'Searching...') {
+      statusEl.classList.add('running');
+    } else {
+      statusEl.classList.remove('running');
+    }
+  }
+  
   if (data.searchCount !== undefined) {
     searchCountEl.textContent = data.searchCount;
     const maxSearches = parseInt(maxSearchesInput.value) || 30;
@@ -43,8 +52,9 @@ function resetUI() {
   startBtn.disabled = false;
   stopBtn.disabled = true;
   statusEl.textContent = 'Idle';
+  statusEl.classList.remove('running');
   updateUI({ searchCount: 0 });
-  addLog('Extension reset and ready', 'success');
+  addLog('System ready', 'success');
 }
 
 // Check status with background script
@@ -71,9 +81,12 @@ async function checkStatus() {
 }
 
 // Load saved state
-chrome.storage.local.get(['searchCount', 'isRunning'], (result) => {
+chrome.storage.local.get(['searchCount', 'isRunning', 'mobileMode'], (result) => {
   if (result.searchCount) {
     updateUI({ searchCount: result.searchCount });
+  }
+  if (result.mobileMode !== undefined) {
+    mobileModeInput.checked = result.mobileMode;
   }
   if (result.isRunning) {
     isRunning = true;
@@ -128,6 +141,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 startBtn.addEventListener('click', async () => {
   const maxSearches = parseInt(maxSearchesInput.value);
   const delayBetween = parseInt(delayBetweenInput.value);
+  const mobileMode = mobileModeInput.checked;
   
   if (maxSearches < 1 || maxSearches > 50) {
     addLog('Please enter a value between 1 and 50 searches', 'error');
@@ -157,13 +171,15 @@ startBtn.addEventListener('click', async () => {
   
   addLog('Starting automation...', 'info');
   addLog(`Target: ${maxSearches} searches with ${delayBetween}s delay`, 'info');
+  if (mobileMode) addLog('Mobile Mode simulation enabled', 'success');
   
   // Send message to background script to start
   try {
     await chrome.runtime.sendMessage({
       type: 'start',
       maxSearches: maxSearches,
-      delayBetween: delayBetween
+      delayBetween: delayBetween,
+      mobileMode: mobileMode
     });
   } catch (error) {
     addLog('Failed to start: ' + error.message, 'error');
@@ -178,23 +194,24 @@ stopBtn.addEventListener('click', async () => {
   
   try {
     await chrome.runtime.sendMessage({ type: 'stop' });
-    
-    // Force UI update after a moment
-    setTimeout(() => {
-      isRunning = false;
-      startBtn.disabled = false;
-      stopBtn.disabled = true;
-      statusEl.textContent = 'Stopped';
-      addLog('Stop completed', 'success');
-    }, 500);
   } catch (error) {
-    addLog('Error stopping: ' + error.message, 'error');
-    // Force reset
+    addLog('Error: ' + error.message, 'error');
     resetUI();
   }
 });
 
-// Add a manual reset button listener (double-click on status to force reset)
+// Reset button in footer
+resetBtn.addEventListener('click', async () => {
+  if (confirm('Reset completion progress?')) {
+    chrome.runtime.sendMessage({ type: 'forceReset' });
+    chrome.storage.local.set({ searchCount: 0, isRunning: false });
+    resetUI();
+    logEl.innerHTML = '';
+    addLog('Progress reset', 'info');
+  }
+});
+
+// Double-click on status still works as an emergency reset
 statusEl.addEventListener('dblclick', async () => {
   if (confirm('Force reset the extension? This will stop any running automation.')) {
     addLog('Force resetting extension...', 'info');
@@ -203,7 +220,8 @@ statusEl.addEventListener('dblclick', async () => {
       await chrome.runtime.sendMessage({ type: 'forceReset' });
       await chrome.storage.local.set({ searchCount: 0, isRunning: false });
       resetUI();
-      addLog('Force reset complete', 'success');
+      logEl.innerHTML = '';
+      addLog('Reset complete', 'success');
     } catch (error) {
       addLog('Reset error: ' + error.message, 'error');
     }
